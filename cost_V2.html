@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Indirect Cost Allocation Calculator</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body {
             font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -16,14 +17,9 @@
         .container {
             max-width: 1200px;
             margin: 0 auto;
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
         }
-        @media (max-width: 768px) {
-            .container {
-                grid-template-columns: 1fr;
-            }
+        section + section {
+            margin-top: 20px;
         }
         section {
             background-color: white;
@@ -64,6 +60,9 @@
             margin-bottom: 10px;
             display: none;
         }
+        .table-container {
+            overflow-x: auto;
+        }
         table {
             width: 100%;
             border-collapse: collapse;
@@ -101,11 +100,34 @@
         .currency::before {
             content: "₹ ";
         }
-        #model-table th:first-child,
-        #model-table td:first-child,
+        /* Input Table Column Widths */
+        #model-table th:nth-child(1), #model-table td:nth-child(1) { min-width: 150px; } /* Model Name */
+        #model-table th:nth-child(2), #model-table td:nth-child(2) { min-width: 100px; } /* Quantity */
+        #model-table th:nth-child(3), #model-table td:nth-child(3) { min-width: 120px; } /* Unit Price */
+        #model-table th:nth-child(4), #model-table td:nth-child(4) { min-width: 80px; }  /* Alpha */
+        #model-table th:nth-child(5), #model-table td:nth-child(5) { min-width: 100px; } /* Internal Purchase */
+        #model-table th:nth-child(6), #model-table td:nth-child(6) { min-width: 100px; } /* External Purchase */
+        #model-table th:nth-child(7), #model-table td:nth-child(7) { min-width: 100px; } /* Transit */
+        #model-table th:nth-child(8), #model-table td:nth-child(8) { min-width: 100px; } /* Customs Clearance */
+        #model-table th:nth-child(9), #model-table td:nth-child(9) { min-width: 100px; } /* Payment */
+        #model-table th:nth-child(10), #model-table td:nth-child(10) { min-width: 100px; } /* Quality Check */
+        #model-table th:nth-child(11), #model-table td:nth-child(11) { min-width: 100px; } /* Assembly */
+        #model-table th:nth-child(12), #model-table td:nth-child(12) { min-width: 100px; } /* Testing */
+        #model-table th:nth-child(13), #model-table td:nth-child(13) { min-width: 100px; } /* Packaging */
+        #model-table th:nth-child(14), #model-table td:nth-child(14) { min-width: 100px; } /* FG Storage */
+        #model-table th:nth-child(15), #model-table td:nth-child(15) { min-width: 100px; } /* Total Days */
+        #model-table th:nth-child(16), #model-table td:nth-child(16) { min-width: 80px; }  /* Action */
+
+        /* Output Table Column Widths & Wrapping */
         #output-table th:first-child,
         #output-table td:first-child {
             width: 38%;
+            word-wrap: break-word;
+            white-space: normal;
+            vertical-align: middle;
+        }
+        #visualizations {
+            display: none;
         }
     </style>
 </head>
@@ -114,29 +136,37 @@
         <section id="inputs">
             <h2>Inputs</h2>
             <label>Total Indirect Cost (INR):</label>
-            <input type="number" id="total-indirect-cost" min="0" step="0.01">
+            <input type="text" id="total-indirect-cost" inputmode="decimal">
 
-            <label>Alpha (α) for Hybrid Method:</label>
-            <div class="slider-container">
-                <input type="range" id="alpha" min="0" max="1" step="0.01" value="0.5">
-                <span class="slider-value">α = 0.50</span>
-            </div>
 
             <h3>Model Data</h3>
-            <table id="model-table">
-                <thead>
-                    <tr>
-                        <th>Model Name</th>
-                        <th>Quantity</th>
-                        <th>Unit Price (INR)</th>
-                        <th>Time Taken (Working Days)</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <!-- Rows will be added here -->
-                </tbody>
-            </table>
+            <div class="table-container">
+                <table id="model-table">
+                    <thead>
+                        <tr>
+                            <th>Model Name</th>
+                            <th>Quantity</th>
+                            <th>Unit Price (INR)</th>
+                            <th>Alpha (α)</th>
+                            <th>Internal Purchase</th>
+                            <th>External Purchase</th>
+                            <th>Transit</th>
+                            <th>Customs Clearance</th>
+                            <th>Payment</th>
+                            <th>Quality Check</th>
+                            <th>Assembly</th>
+                            <th>Testing</th>
+                            <th>Packaging</th>
+                            <th>FG Storage</th>
+                            <th>Total Days</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Rows will be added here -->
+                    </tbody>
+                </table>
+            </div>
             <button id="add-model" class="primary-btn">Add Model</button>
 
             <div class="error-message" id="error-message">Please correct the highlighted fields before calculating.</div>
@@ -170,6 +200,19 @@
                 </tbody>
             </table>
         </section>
+
+        <section id="visualizations">
+            <h2>Visualizations</h2>
+            <div class="chart-container" style="margin-top: 20px;">
+                <canvas id="hybridCostChart"></canvas>
+            </div>
+            <div class="chart-container" style="margin-top: 20px;">
+                <canvas id="profitabilityChart"></canvas>
+            </div>
+            <div class="chart-container" style="margin-top: 20px;">
+                <canvas id="processTimeChart"></canvas>
+            </div>
+        </section>
     </div>
 
     <script>
@@ -200,13 +243,128 @@
         }
 
         /**
+         * Sanitizes a string for calculation by removing commas.
+         * @param {string} value The string to sanitize.
+         * @returns {string} The sanitized string.
+         */
+        function sanitizeForCalculation(value) {
+            return String(value || '').replace(/,/g, '');
+        }
+
+        /**
+         * Formats the value of an input field in real-time to the Indian numbering system.
+         * @param {Event} event The input event.
+         */
+        function realTimeFormatIndianNumber(event) {
+            const input = event.target;
+            const originalValue = input.value;
+            const cursorPosition = input.selectionStart;
+
+            const originalDigitsBeforeCursor = (originalValue.substring(0, cursorPosition).match(/\d/g) || []).length;
+
+            let sanitizedValue = originalValue.replace(/[^0-9.]/g, '');
+            const dotIndex = sanitizedValue.indexOf('.');
+            if (dotIndex > -1) {
+                sanitizedValue = sanitizedValue.substring(0, dotIndex + 1) + sanitizedValue.substring(dotIndex + 1).replace(/\./g, '');
+            }
+
+            const [integerPart, decimalPart] = sanitizedValue.split('.');
+
+            let formattedInteger = integerPart;
+            if (integerPart.length > 3) {
+                let lastThree = integerPart.substring(integerPart.length - 3);
+                const otherNumbers = integerPart.substring(0, integerPart.length - 3);
+                if (otherNumbers) {
+                    formattedInteger = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + lastThree;
+                }
+            }
+
+            let formattedValue = formattedInteger + (decimalPart !== undefined ? '.' + decimalPart : '');
+
+            input.value = formattedValue;
+
+            let newCursorPosition = 0;
+            let digitsCounted = 0;
+            while (newCursorPosition < formattedValue.length && digitsCounted < originalDigitsBeforeCursor) {
+                if (/\d/.test(formattedValue[newCursorPosition])) {
+                    digitsCounted++;
+                }
+                newCursorPosition++;
+            }
+            while (newCursorPosition < formattedValue.length && !/\d/.test(formattedValue[newCursorPosition])) {
+                newCursorPosition++;
+            }
+
+            const totalDigits = (sanitizedValue.replace(/\./g,'').match(/\d/g) || []).length;
+            if (originalDigitsBeforeCursor === totalDigits) {
+                newCursorPosition = formattedValue.length;
+            }
+
+            input.setSelectionRange(newCursorPosition, newCursorPosition);
+        }
+
+        /**
+         * Validates all inputs and highlights errors.
+         * @returns {boolean} True if valid.
+         */
+        /**
+         * Validates the sum of all Alpha inputs in real-time.
+         */
+        /**
+         * Calculates and updates the 'Total Days' for a given row.
+         * @param {HTMLTableRowElement} row The table row to update.
+         */
+        function updateTotalDays(row) {
+            const timeInputs = row.querySelectorAll('.time-input');
+            let totalDays = 0;
+            timeInputs.forEach(input => {
+                totalDays += parseFloat(input.value) || 0;
+            });
+            const totalDaysInput = row.querySelector('.total-days');
+            if (totalDaysInput) {
+                totalDaysInput.value = totalDays.toFixed(2);
+            }
+        }
+
+        /**
+         * Validates the sum of all Alpha inputs in real-time.
+         */
+        function validateAlphaSum() {
+            const alphaInputs = document.querySelectorAll('.alpha-input');
+            let alphaSum = 0;
+            alphaInputs.forEach(input => {
+                alphaSum += parseFloat(input.value) || 0;
+            });
+
+            const calculateBtn = document.getElementById('calculate');
+
+            let alphaErrorMsg = document.getElementById('alpha-error-message');
+            if (!alphaErrorMsg) {
+                alphaErrorMsg = document.createElement('div');
+                alphaErrorMsg.id = 'alpha-error-message';
+                alphaErrorMsg.className = 'error-message'; // Use the existing error message styling
+                // Insert the error message before the calculate button
+                calculateBtn.parentNode.insertBefore(alphaErrorMsg, calculateBtn.nextSibling);
+            }
+
+            if (alphaSum > 1.0) {
+                alphaErrorMsg.textContent = `Total Alpha cannot exceed 1.0. Current sum: ${alphaSum.toFixed(2)}`;
+                alphaErrorMsg.style.display = 'block';
+                calculateBtn.disabled = true;
+            } else {
+                alphaErrorMsg.style.display = 'none';
+                calculateBtn.disabled = false;
+            }
+        }
+
+        /**
          * Validates all inputs and highlights errors.
          * @returns {boolean} True if valid.
          */
         function validateInputs() {
             let isValid = true;
             const totalCostInput = document.getElementById('total-indirect-cost');
-            const totalCost = parseNumeric(totalCostInput.value);
+            const totalCost = parseNumeric(sanitizeForCalculation(totalCostInput.value));
             if (totalCost <= 0) {
                 totalCostInput.classList.add('error');
                 isValid = false;
@@ -219,9 +377,8 @@
                 const inputs = row.querySelectorAll('input');
                 inputs.forEach(input => input.classList.remove('error'));
 
-                const quantity = parseInt(inputs[1].value) || 0;
-                const unitPrice = parseNumeric(inputs[2].value);
-                const timeTaken = parseNumeric(inputs[3].value);
+                const quantity = parseInt(sanitizeForCalculation(inputs[1].value), 10) || 0;
+                const unitPrice = parseNumeric(sanitizeForCalculation(inputs[2].value));
 
                 if (quantity <= 0) {
                     inputs[1].classList.add('error');
@@ -229,10 +386,6 @@
                 }
                 if (unitPrice < 0) {
                     inputs[2].classList.add('error');
-                    isValid = false;
-                }
-                if (timeTaken < 0) {
-                    inputs[3].classList.add('error');
                     isValid = false;
                 }
             });
@@ -253,17 +406,41 @@
 
             const row = tbody.insertRow();
             row.innerHTML = `
-                <td><input type="text" placeholder="Model Name"></td>
-                <td><input type="number" min="1" step="1" placeholder="Quantity"></td>
-                <td><input type="number" min="0" step="0.01" placeholder="Unit Price"></td>
-                <td><input type="number" min="0" step="0.01" placeholder="Time Taken"></td>
+                <td><input type="text" placeholder="Model Name" maxlength="20"></td>
+                <td><input type="text" inputmode="numeric" placeholder="Quantity"></td>
+                <td><input type="text" inputmode="decimal" placeholder="Unit Price"></td>
+                <td><input type="number" class="alpha-input" min="0" max="1" step="0.01" placeholder="α" value="0.5"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="time-input" min="0" value="0"></td>
+                <td><input type="number" class="total-days" readonly style="background-color: #e9ecef;"></td>
                 <td><button class="remove-btn" style="background-color: #dc3545; color: white;">Remove</button></td>
             `;
 
             row.querySelector('.remove-btn').addEventListener('click', () => {
                 row.remove();
                 toggleAddButton();
+                validateAlphaSum(); // Re-validate alpha sum after a row is removed
             });
+
+            // Add live formatting and validation listeners
+            const inputs = row.querySelectorAll('input');
+            inputs[1].addEventListener('input', realTimeFormatIndianNumber); // Quantity
+            inputs[2].addEventListener('input', realTimeFormatIndianNumber); // Unit Price
+            inputs[3].addEventListener('input', validateAlphaSum); // Alpha
+
+            const timeInputs = row.querySelectorAll('.time-input');
+            timeInputs.forEach(input => {
+                input.addEventListener('input', () => updateTotalDays(row));
+            });
+            updateTotalDays(row); // Set initial total
 
             toggleAddButton();
         }
@@ -285,15 +462,22 @@
             const rows = document.querySelectorAll('#model-table tbody tr');
             return Array.from(rows).map(row => {
                 const inputs = row.querySelectorAll('input');
-                const quantity = parseInt(inputs[1].value) || 0;
-                const unitPrice = parseNumeric(inputs[2].value);
-                const workingDays = parseNumeric(inputs[3].value);
-                const machineHours = workingDays * 8;
+                const timeInputs = row.querySelectorAll('.time-input');
+
+                const quantity = parseInt(sanitizeForCalculation(inputs[1].value), 10) || 0;
+                const unitPrice = parseNumeric(sanitizeForCalculation(inputs[2].value));
+                const alpha = parseNumeric(inputs[3].value);
+                const totalDays = parseNumeric(row.querySelector('.total-days').value);
+                const machineHours = totalDays * 8;
+                const timeBreakdown = Array.from(timeInputs).map(input => parseFloat(input.value) || 0);
+
                 return {
                     name: inputs[0].value || 'Unnamed Model',
                     quantity,
                     unitPrice,
+                    alpha,
                     machineHours,
+                    timeBreakdown,
                     productionValue: quantity * unitPrice,
                     totalMachineHours: quantity * machineHours
                 };
@@ -307,14 +491,14 @@
          * @param {number} alpha - Alpha value.
          * @returns {Object} Results with totals.
          */
-        function calculateAllocations(models, totalIndirectCost, alpha) {
+        function calculateAllocations(models, totalIndirectCost) {
             const totalProductionValue = models.reduce((sum, m) => sum + m.productionValue, 0);
             const totalMachineHours = models.reduce((sum, m) => sum + m.totalMachineHours, 0);
 
             const results = models.map(model => {
                 const valueShare = totalProductionValue > 0 ? model.productionValue / totalProductionValue : 0;
                 const driverShare = totalMachineHours > 0 ? model.totalMachineHours / totalMachineHours : 0;
-                const hybridShare = (alpha * valueShare) + ((1 - alpha) * driverShare);
+                const hybridShare = (model.alpha * valueShare) + ((1 - model.alpha) * driverShare);
 
                 return {
                     ...model,
@@ -390,10 +574,169 @@
          * @param {Array} results - Results.
          * @param {Object} totals - Totals.
          */
-        function downloadXLSX(totalIndirectCost, alpha, results, totals) {
+        let hybridCostChart, profitabilityChart, processTimeChart;
+
+        /**
+         * Creates and updates the charts in the Visualizations section.
+         * @param {Array} results - The calculation results for the models.
+         * @param {Array} modelData - The full model data including time breakdown.
+         */
+        function updateVisualizations(results, modelData) {
+            const vizSection = document.getElementById('visualizations');
+            vizSection.style.display = 'block';
+
+            if (hybridCostChart) hybridCostChart.destroy();
+            if (profitabilityChart) profitabilityChart.destroy();
+            if (processTimeChart) processTimeChart.destroy();
+
+            const labels = results.map(r => r.name);
+            const timeStageLabels = [
+                'Internal Purchase', 'External Purchase', 'Transit', 'Customs Clearance', 'Payment',
+                'Quality Check', 'Assembly', 'Testing', 'Packaging', 'FG Storage'
+            ];
+
+            // Chart 1: Hybrid Cost & Share Analysis (Combo Chart)
+            const hybridCostCtx = document.getElementById('hybridCostChart').getContext('2d');
+            hybridCostChart = new Chart(hybridCostCtx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            type: 'bar',
+                            label: 'Allocated Cost (INR)',
+                            data: results.map(r => r.allocatedC),
+                            backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                            borderColor: 'rgba(54, 162, 235, 1)',
+                            yAxisID: 'y',
+                        },
+                        {
+                            type: 'line',
+                            label: 'Share (%)',
+                            data: results.map(r => r.hybridShare * 100),
+                            backgroundColor: 'rgba(255, 99, 132, 0.6)',
+                            borderColor: 'rgba(255, 99, 132, 1)',
+                            yAxisID: 'y1',
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Method C: Hybrid Cost and Share Percentage'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            title: {
+                                display: true,
+                                text: 'Allocated Cost (INR)'
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            title: {
+                                display: true,
+                                text: 'Share (%)'
+                            },
+                            grid: {
+                                drawOnChartArea: false // only draw grid for first Y axis
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Chart 2: Profitability Share Breakdown (Pie Chart)
+            const profitabilityCtx = document.getElementById('profitabilityChart').getContext('2d');
+            profitabilityChart = new Chart(profitabilityCtx, {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Contribution Share (%)',
+                        data: results.map(r => r.hybridShare * 100),
+                        backgroundColor: [
+                            'rgba(255, 99, 132, 0.8)', 'rgba(54, 162, 235, 0.8)', 'rgba(255, 206, 86, 0.8)',
+                            'rgba(75, 192, 192, 0.8)', 'rgba(153, 102, 255, 0.8)', 'rgba(255, 159, 64, 0.8)',
+                            'rgba(199, 199, 199, 0.8)', 'rgba(83, 102, 255, 0.8)', 'rgba(255, 99, 255, 0.8)',
+                            'rgba(100, 255, 100, 0.8)'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Method C: Contribution Share by Model'
+                        }
+                    }
+                }
+            });
+
+            // Chart 3: Process Time Analysis (Stacked Bar Chart)
+            const processTimeCtx = document.getElementById('processTimeChart').getContext('2d');
+            const backgroundColors = [
+                'rgba(255, 99, 132, 0.7)', 'rgba(54, 162, 235, 0.7)', 'rgba(255, 206, 86, 0.7)',
+                'rgba(75, 192, 192, 0.7)', 'rgba(153, 102, 255, 0.7)', 'rgba(255, 159, 64, 0.7)',
+                'rgba(255, 99, 255, 0.7)', 'rgba(54, 162, 135, 0.7)', 'rgba(153, 202, 255, 0.7)',
+                'rgba(255, 159, 164, 0.7)'
+            ];
+            const timeDatasets = timeStageLabels.map((label, index) => {
+                return {
+                    label: label,
+                    data: modelData.map(model => model.timeBreakdown[index]),
+                    backgroundColor: backgroundColors[index]
+                };
+            });
+
+            processTimeChart = new Chart(processTimeCtx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: timeDatasets
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Process Time Breakdown by Model (Days)'
+                        }
+                    },
+                    scales: {
+                        x: {
+                            stacked: true,
+                        },
+                        y: {
+                            stacked: true,
+                            title: {
+                                display: true,
+                                text: 'Total Time (Days)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        /**
+         * Generates and downloads XLSX.
+         * @param {number} totalIndirectCost - Total cost.
+         * @param {Array} results - Results.
+         * @param {Object} totals - Totals.
+         */
+        function downloadXLSX(totalIndirectCost, results, totals) {
             const data = [
                 ['Total Indirect Cost (INR)', totalIndirectCost],
-                ['Alpha (α)', alpha.toFixed(2)],
                 [],
                 [
                     'Model Name',
@@ -444,28 +787,34 @@
         document.addEventListener('DOMContentLoaded', () => {
             addModelRow(); // Start with one row
 
-            const alphaSlider = document.getElementById('alpha');
-            const alphaValue = document.querySelector('.slider-value');
-            alphaSlider.addEventListener('input', () => {
-                alphaValue.textContent = `α = ${parseFloat(alphaSlider.value).toFixed(2)}`;
-            });
-
             document.getElementById('add-model').addEventListener('click', addModelRow);
 
             document.getElementById('calculate').addEventListener('click', () => {
                 if (!validateInputs()) return;
+                validateAlphaSum();
+                if (document.getElementById('calculate').disabled) {
+                    // If the button is disabled by the alpha validation, do not proceed.
+                    return;
+                }
 
-                const totalIndirectCost = parseNumeric(document.getElementById('total-indirect-cost').value);
-                const alpha = parseFloat(document.getElementById('alpha').value);
+                const totalIndirectCost = parseNumeric(sanitizeForCalculation(document.getElementById('total-indirect-cost').value));
                 const models = getModelData();
-                const { results, totals } = calculateAllocations(models, totalIndirectCost, alpha);
+                const { results, totals } = calculateAllocations(models, totalIndirectCost);
 
                 populateOutputTable(results, totals);
+                updateVisualizations(results, models);
 
                 const downloadBtn = document.getElementById('download-xlsx');
                 downloadBtn.disabled = false;
-                downloadBtn.onclick = () => downloadXLSX(totalIndirectCost, alpha, results, totals);
+                downloadBtn.onclick = () => downloadXLSX(totalIndirectCost, results, totals);
             });
+
+            // Also format the total indirect cost input
+            const totalCostInput = document.getElementById('total-indirect-cost');
+            totalCostInput.addEventListener('input', realTimeFormatIndianNumber);
+            // Change its type to text as well to allow commas
+            totalCostInput.type = 'text';
+            totalCostInput.inputMode = 'decimal';
         });
     </script>
 </body>
