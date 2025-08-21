@@ -101,11 +101,20 @@
         .currency::before {
             content: "₹ ";
         }
-        #model-table th:first-child,
-        #model-table td:first-child,
+        /* Input Table Column Widths */
+        #model-table th:nth-child(1) { width: 35%; } /* Model Name */
+        #model-table th:nth-child(2) { width: 20%; } /* Quantity */
+        #model-table th:nth-child(3) { width: 25%; } /* Unit Price */
+        #model-table th:nth-child(4) { width: 10%; } /* Time Taken */
+        #model-table th:nth-child(5) { width: 10%; } /* Action */
+
+        /* Output Table Column Widths & Wrapping */
         #output-table th:first-child,
         #output-table td:first-child {
             width: 38%;
+            word-wrap: break-word;
+            white-space: normal;
+            vertical-align: middle;
         }
     </style>
 </head>
@@ -114,7 +123,7 @@
         <section id="inputs">
             <h2>Inputs</h2>
             <label>Total Indirect Cost (INR):</label>
-            <input type="number" id="total-indirect-cost" min="0" step="0.01">
+            <input type="text" id="total-indirect-cost" inputmode="decimal">
 
             <label>Alpha (α) for Hybrid Method:</label>
             <div class="slider-container">
@@ -200,13 +209,74 @@
         }
 
         /**
+         * Sanitizes a string for calculation by removing commas.
+         * @param {string} value The string to sanitize.
+         * @returns {string} The sanitized string.
+         */
+        function sanitizeForCalculation(value) {
+            return String(value || '').replace(/,/g, '');
+        }
+
+        /**
+         * Formats the value of an input field in real-time to the Indian numbering system.
+         * @param {Event} event The input event.
+         */
+        function realTimeFormatIndianNumber(event) {
+            const input = event.target;
+            const originalValue = input.value;
+            const cursorPosition = input.selectionStart;
+
+            const originalDigitsBeforeCursor = (originalValue.substring(0, cursorPosition).match(/\d/g) || []).length;
+
+            let sanitizedValue = originalValue.replace(/[^0-9.]/g, '');
+            const dotIndex = sanitizedValue.indexOf('.');
+            if (dotIndex > -1) {
+                sanitizedValue = sanitizedValue.substring(0, dotIndex + 1) + sanitizedValue.substring(dotIndex + 1).replace(/\./g, '');
+            }
+
+            const [integerPart, decimalPart] = sanitizedValue.split('.');
+
+            let formattedInteger = integerPart;
+            if (integerPart.length > 3) {
+                let lastThree = integerPart.substring(integerPart.length - 3);
+                const otherNumbers = integerPart.substring(0, integerPart.length - 3);
+                if (otherNumbers) {
+                    formattedInteger = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + lastThree;
+                }
+            }
+
+            let formattedValue = formattedInteger + (decimalPart !== undefined ? '.' + decimalPart : '');
+
+            input.value = formattedValue;
+
+            let newCursorPosition = 0;
+            let digitsCounted = 0;
+            while (newCursorPosition < formattedValue.length && digitsCounted < originalDigitsBeforeCursor) {
+                if (/\d/.test(formattedValue[newCursorPosition])) {
+                    digitsCounted++;
+                }
+                newCursorPosition++;
+            }
+            while (newCursorPosition < formattedValue.length && !/\d/.test(formattedValue[newCursorPosition])) {
+                newCursorPosition++;
+            }
+
+            const totalDigits = (sanitizedValue.replace(/\./g,'').match(/\d/g) || []).length;
+            if (originalDigitsBeforeCursor === totalDigits) {
+                newCursorPosition = formattedValue.length;
+            }
+
+            input.setSelectionRange(newCursorPosition, newCursorPosition);
+        }
+
+        /**
          * Validates all inputs and highlights errors.
          * @returns {boolean} True if valid.
          */
         function validateInputs() {
             let isValid = true;
             const totalCostInput = document.getElementById('total-indirect-cost');
-            const totalCost = parseNumeric(totalCostInput.value);
+            const totalCost = parseNumeric(sanitizeForCalculation(totalCostInput.value));
             if (totalCost <= 0) {
                 totalCostInput.classList.add('error');
                 isValid = false;
@@ -219,8 +289,8 @@
                 const inputs = row.querySelectorAll('input');
                 inputs.forEach(input => input.classList.remove('error'));
 
-                const quantity = parseInt(inputs[1].value) || 0;
-                const unitPrice = parseNumeric(inputs[2].value);
+                const quantity = parseInt(sanitizeForCalculation(inputs[1].value), 10) || 0;
+                const unitPrice = parseNumeric(sanitizeForCalculation(inputs[2].value));
                 const timeTaken = parseNumeric(inputs[3].value);
 
                 if (quantity <= 0) {
@@ -253,9 +323,9 @@
 
             const row = tbody.insertRow();
             row.innerHTML = `
-                <td><input type="text" placeholder="Model Name"></td>
-                <td><input type="number" min="1" step="1" placeholder="Quantity"></td>
-                <td><input type="number" min="0" step="0.01" placeholder="Unit Price"></td>
+                <td><input type="text" placeholder="Model Name" maxlength="20"></td>
+                <td><input type="text" inputmode="numeric" placeholder="Quantity"></td>
+                <td><input type="text" inputmode="decimal" placeholder="Unit Price"></td>
                 <td><input type="number" min="0" step="0.01" placeholder="Time Taken"></td>
                 <td><button class="remove-btn" style="background-color: #dc3545; color: white;">Remove</button></td>
             `;
@@ -264,6 +334,11 @@
                 row.remove();
                 toggleAddButton();
             });
+
+            // Add live formatting to quantity and price fields
+            const inputs = row.querySelectorAll('input');
+            inputs[1].addEventListener('input', realTimeFormatIndianNumber); // Quantity
+            inputs[2].addEventListener('input', realTimeFormatIndianNumber); // Unit Price
 
             toggleAddButton();
         }
@@ -285,8 +360,8 @@
             const rows = document.querySelectorAll('#model-table tbody tr');
             return Array.from(rows).map(row => {
                 const inputs = row.querySelectorAll('input');
-                const quantity = parseInt(inputs[1].value) || 0;
-                const unitPrice = parseNumeric(inputs[2].value);
+                const quantity = parseInt(sanitizeForCalculation(inputs[1].value), 10) || 0;
+                const unitPrice = parseNumeric(sanitizeForCalculation(inputs[2].value));
                 const workingDays = parseNumeric(inputs[3].value);
                 const machineHours = workingDays * 8;
                 return {
@@ -455,7 +530,7 @@
             document.getElementById('calculate').addEventListener('click', () => {
                 if (!validateInputs()) return;
 
-                const totalIndirectCost = parseNumeric(document.getElementById('total-indirect-cost').value);
+                const totalIndirectCost = parseNumeric(sanitizeForCalculation(document.getElementById('total-indirect-cost').value));
                 const alpha = parseFloat(document.getElementById('alpha').value);
                 const models = getModelData();
                 const { results, totals } = calculateAllocations(models, totalIndirectCost, alpha);
@@ -466,6 +541,13 @@
                 downloadBtn.disabled = false;
                 downloadBtn.onclick = () => downloadXLSX(totalIndirectCost, alpha, results, totals);
             });
+
+            // Also format the total indirect cost input
+            const totalCostInput = document.getElementById('total-indirect-cost');
+            totalCostInput.addEventListener('input', realTimeFormatIndianNumber);
+            // Change its type to text as well to allow commas
+            totalCostInput.type = 'text';
+            totalCostInput.inputMode = 'decimal';
         });
     </script>
 </body>
