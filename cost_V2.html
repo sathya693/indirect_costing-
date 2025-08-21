@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Indirect Cost Allocation Calculator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: #212529;
+            margin: 0;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 768px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+        section {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        h1, h2 {
+            margin-top: 0;
+        }
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 8px;
+            margin: 4px 0;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 8px;
+        }
+        .primary-btn {
+            background-color: #007bff;
+            color: white;
+        }
+        .primary-btn:disabled {
+            background-color: #6c757d;
+        }
+        .error {
+            border: 2px solid #dc3545 !important;
+        }
+        .error-message {
+            color: #dc3545;
+            margin-bottom: 10px;
+            display: none;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            border: 1px solid #ced4da;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #f1f1f1;
+            text-align: center;
+            vertical-align: middle;
+        }
+        th small {
+            font-size: 0.8em;
+            display: block;
+        }
+        .totals {
+            font-weight: bold;
+        }
+        .slider-container {
+            display: flex;
+            align-items: center;
+        }
+        .slider-container input[type="range"] {
+            flex: 1;
+            margin-right: 10px;
+        }
+        .slider-value {
+            min-width: 50px;
+            text-align: right;
+        }
+        .currency::before {
+            content: "₹ ";
+        }
+        #model-table th:first-child,
+        #model-table td:first-child,
+        #output-table th:first-child,
+        #output-table td:first-child {
+            width: 38%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <section id="inputs">
+            <h2>Inputs</h2>
+            <label>Total Indirect Cost (INR):</label>
+            <input type="number" id="total-indirect-cost" min="0" step="0.01">
+
+            <label>Alpha (α) for Hybrid Method:</label>
+            <div class="slider-container">
+                <input type="range" id="alpha" min="0" max="1" step="0.01" value="0.5">
+                <span class="slider-value">α = 0.50</span>
+            </div>
+
+            <h3>Model Data</h3>
+            <table id="model-table">
+                <thead>
+                    <tr>
+                        <th>Model Name</th>
+                        <th>Quantity</th>
+                        <th>Unit Price (INR)</th>
+                        <th>Time Taken (Working Days)</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Rows will be added here -->
+                </tbody>
+            </table>
+            <button id="add-model" class="primary-btn">Add Model</button>
+
+            <div class="error-message" id="error-message">Please correct the highlighted fields before calculating.</div>
+            <button id="calculate" class="primary-btn">Calculate</button>
+            <button id="download-xlsx" class="primary-btn" disabled>Download Results (XLSX)</button>
+        </section>
+
+        <section id="outputs">
+            <h2>Outputs</h2>
+            <table id="output-table" style="display: none;">
+                <thead>
+                    <tr>
+                        <th rowspan="2">Model Name</th>
+                        <th rowspan="2">Model Production Value (INR)</th>
+                        <th rowspan="2">Model Machine Hours</th>
+                        <th colspan="2">Method A: Value-Based<br><small>Share = (Model Value / Total Value)</small></th>
+                        <th colspan="2">Method B: Driver-Based<br><small>Share = (Model Hours / Total Hours)</small></th>
+                        <th colspan="2">Method C: Hybrid<br><small>Share = (α × %Val) + ((1-α) × %Hrs)</small></th>
+                    </tr>
+                    <tr>
+                        <th>Share (%)</th>
+                        <th>Cost (INR)</th>
+                        <th>Share (%)</th>
+                        <th>Cost (INR)</th>
+                        <th>Share (%)</th>
+                        <th>Cost (INR)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Results will be populated here -->
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <script>
+        // Utility functions
+
+        /**
+         * Formats a number in Indian numbering system with 2 decimal places.
+         * @param {number} num - The number to format.
+         * @returns {string} Formatted string.
+         */
+        function formatINR(num) {
+            if (isNaN(num)) return '0.00';
+            const [integer, decimal] = num.toFixed(2).split('.');
+            let lastThree = integer.substring(integer.length - 3);
+            const otherNumbers = integer.substring(0, integer.length - 3);
+            if (otherNumbers !== '') lastThree = ',' + lastThree;
+            const formattedInteger = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + lastThree;
+            return formattedInteger + '.' + decimal;
+        }
+
+        /**
+         * Parses a plain numeric input to a float.
+         * @param {string} value - Input value.
+         * @returns {number} Parsed number.
+         */
+        function parseNumeric(value) {
+            return parseFloat(value) || 0;
+        }
+
+        /**
+         * Validates all inputs and highlights errors.
+         * @returns {boolean} True if valid.
+         */
+        function validateInputs() {
+            let isValid = true;
+            const totalCostInput = document.getElementById('total-indirect-cost');
+            const totalCost = parseNumeric(totalCostInput.value);
+            if (totalCost <= 0) {
+                totalCostInput.classList.add('error');
+                isValid = false;
+            } else {
+                totalCostInput.classList.remove('error');
+            }
+
+            const rows = document.querySelectorAll('#model-table tbody tr');
+            rows.forEach(row => {
+                const inputs = row.querySelectorAll('input');
+                inputs.forEach(input => input.classList.remove('error'));
+
+                const quantity = parseInt(inputs[1].value) || 0;
+                const unitPrice = parseNumeric(inputs[2].value);
+                const timeTaken = parseNumeric(inputs[3].value);
+
+                if (quantity <= 0) {
+                    inputs[1].classList.add('error');
+                    isValid = false;
+                }
+                if (unitPrice < 0) {
+                    inputs[2].classList.add('error');
+                    isValid = false;
+                }
+                if (timeTaken < 0) {
+                    inputs[3].classList.add('error');
+                    isValid = false;
+                }
+            });
+
+            const errorMsg = document.getElementById('error-message');
+            errorMsg.style.display = isValid ? 'none' : 'block';
+
+            return isValid;
+        }
+
+        /**
+         * Adds a new model row to the table.
+         */
+        function addModelRow() {
+            const tbody = document.querySelector('#model-table tbody');
+            const rowCount = tbody.rows.length;
+            if (rowCount >= 15) return;
+
+            const row = tbody.insertRow();
+            row.innerHTML = `
+                <td><input type="text" placeholder="Model Name"></td>
+                <td><input type="number" min="1" step="1" placeholder="Quantity"></td>
+                <td><input type="number" min="0" step="0.01" placeholder="Unit Price"></td>
+                <td><input type="number" min="0" step="0.01" placeholder="Time Taken"></td>
+                <td><button class="remove-btn" style="background-color: #dc3545; color: white;">Remove</button></td>
+            `;
+
+            row.querySelector('.remove-btn').addEventListener('click', () => {
+                row.remove();
+                toggleAddButton();
+            });
+
+            toggleAddButton();
+        }
+
+        /**
+         * Toggles the add model button based on row count.
+         */
+        function toggleAddButton() {
+            const addBtn = document.getElementById('add-model');
+            const rowCount = document.querySelectorAll('#model-table tbody tr').length;
+            addBtn.disabled = rowCount >= 15;
+        }
+
+        /**
+         * Collects model data from the table.
+         * @returns {Array} Array of model objects.
+         */
+        function getModelData() {
+            const rows = document.querySelectorAll('#model-table tbody tr');
+            return Array.from(rows).map(row => {
+                const inputs = row.querySelectorAll('input');
+                const quantity = parseInt(inputs[1].value) || 0;
+                const unitPrice = parseNumeric(inputs[2].value);
+                const workingDays = parseNumeric(inputs[3].value);
+                const machineHours = workingDays * 8;
+                return {
+                    name: inputs[0].value || 'Unnamed Model',
+                    quantity,
+                    unitPrice,
+                    machineHours,
+                    productionValue: quantity * unitPrice,
+                    totalMachineHours: quantity * machineHours
+                };
+            });
+        }
+
+        /**
+         * Performs the calculations.
+         * @param {Array} models - Model data.
+         * @param {number} totalIndirectCost - Total cost.
+         * @param {number} alpha - Alpha value.
+         * @returns {Object} Results with totals.
+         */
+        function calculateAllocations(models, totalIndirectCost, alpha) {
+            const totalProductionValue = models.reduce((sum, m) => sum + m.productionValue, 0);
+            const totalMachineHours = models.reduce((sum, m) => sum + m.totalMachineHours, 0);
+
+            const results = models.map(model => {
+                const valueShare = totalProductionValue > 0 ? model.productionValue / totalProductionValue : 0;
+                const driverShare = totalMachineHours > 0 ? model.totalMachineHours / totalMachineHours : 0;
+                const hybridShare = (alpha * valueShare) + ((1 - alpha) * driverShare);
+
+                return {
+                    ...model,
+                    valueShare,
+                    driverShare,
+                    hybridShare,
+                    allocatedA: valueShare * totalIndirectCost,
+                    allocatedB: driverShare * totalIndirectCost,
+                    allocatedC: hybridShare * totalIndirectCost
+                };
+            });
+
+            const totals = {
+                name: 'Totals',
+                productionValue: totalProductionValue,
+                totalMachineHours: totalMachineHours,
+                sumValueShare: results.reduce((sum, r) => sum + r.valueShare, 0),
+                sumDriverShare: results.reduce((sum, r) => sum + r.driverShare, 0),
+                sumHybridShare: results.reduce((sum, r) => sum + r.hybridShare, 0),
+                allocatedA: results.reduce((sum, r) => sum + r.allocatedA, 0),
+                allocatedB: results.reduce((sum, r) => sum + r.allocatedB, 0),
+                allocatedC: results.reduce((sum, r) => sum + r.allocatedC, 0)
+            };
+
+            return { results, totals };
+        }
+
+        /**
+         * Populates the output table.
+         * @param {Array} results - Model results.
+         * @param {Object} totals - Totals.
+         */
+        function populateOutputTable(results, totals) {
+            const tbody = document.querySelector('#output-table tbody');
+            tbody.innerHTML = '';
+
+            results.forEach(result => {
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td>${result.name}</td>
+                    <td class="currency">${formatINR(result.productionValue)}</td>
+                    <td>${result.totalMachineHours.toFixed(2)}</td>
+                    <td>${(result.valueShare * 100).toFixed(2)}%</td>
+                    <td class="currency">${formatINR(result.allocatedA)}</td>
+                    <td>${(result.driverShare * 100).toFixed(2)}%</td>
+                    <td class="currency">${formatINR(result.allocatedB)}</td>
+                    <td>${(result.hybridShare * 100).toFixed(2)}%</td>
+                    <td class="currency">${formatINR(result.allocatedC)}</td>
+                `;
+            });
+
+            const totalsRow = tbody.insertRow();
+            totalsRow.classList.add('totals');
+            totalsRow.innerHTML = `
+                <td>${totals.name}</td>
+                <td class="currency">${formatINR(totals.productionValue)}</td>
+                <td>${totals.totalMachineHours.toFixed(2)}</td>
+                <td>${(totals.sumValueShare * 100).toFixed(2)}%</td>
+                <td class="currency">${formatINR(totals.allocatedA)}</td>
+                <td>${(totals.sumDriverShare * 100).toFixed(2)}%</td>
+                <td class="currency">${formatINR(totals.allocatedB)}</td>
+                <td>${(totals.sumHybridShare * 100).toFixed(2)}%</td>
+                <td class="currency">${formatINR(totals.allocatedC)}</td>
+            `;
+
+            document.getElementById('output-table').style.display = 'table';
+        }
+
+        /**
+         * Generates and downloads XLSX.
+         * @param {number} totalIndirectCost - Total cost.
+         * @param {number} alpha - Alpha.
+         * @param {Array} results - Results.
+         * @param {Object} totals - Totals.
+         */
+        function downloadXLSX(totalIndirectCost, alpha, results, totals) {
+            const data = [
+                ['Total Indirect Cost (INR)', totalIndirectCost],
+                ['Alpha (α)', alpha.toFixed(2)],
+                [],
+                [
+                    'Model Name',
+                    'Model Production Value (INR)',
+                    'Model Machine Hours',
+                    'Method A: Value-Based Share (%)',
+                    'Method A: Value-Based Cost (INR)',
+                    'Method B: Driver-Based Share (%)',
+                    'Method B: Driver-Based Cost (INR)',
+                    'Method C: Hybrid Share (%)',
+                    'Method C: Hybrid Cost (INR)'
+                ]
+            ];
+
+            results.forEach(r => {
+                data.push([
+                    r.name,
+                    r.productionValue,
+                    r.totalMachineHours,
+                    r.valueShare * 100,
+                    r.allocatedA,
+                    r.driverShare * 100,
+                    r.allocatedB,
+                    r.hybridShare * 100,
+                    r.allocatedC
+                ]);
+            });
+
+            data.push([
+                totals.name,
+                totals.productionValue,
+                totals.totalMachineHours,
+                totals.sumValueShare * 100,
+                totals.allocatedA,
+                totals.sumDriverShare * 100,
+                totals.allocatedB,
+                totals.sumHybridShare * 100,
+                totals.allocatedC
+            ]);
+
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Allocations');
+            XLSX.writeFile(wb, 'allocation_results.xlsx');
+        }
+
+        // Initialization
+        document.addEventListener('DOMContentLoaded', () => {
+            addModelRow(); // Start with one row
+
+            const alphaSlider = document.getElementById('alpha');
+            const alphaValue = document.querySelector('.slider-value');
+            alphaSlider.addEventListener('input', () => {
+                alphaValue.textContent = `α = ${parseFloat(alphaSlider.value).toFixed(2)}`;
+            });
+
+            document.getElementById('add-model').addEventListener('click', addModelRow);
+
+            document.getElementById('calculate').addEventListener('click', () => {
+                if (!validateInputs()) return;
+
+                const totalIndirectCost = parseNumeric(document.getElementById('total-indirect-cost').value);
+                const alpha = parseFloat(document.getElementById('alpha').value);
+                const models = getModelData();
+                const { results, totals } = calculateAllocations(models, totalIndirectCost, alpha);
+
+                populateOutputTable(results, totals);
+
+                const downloadBtn = document.getElementById('download-xlsx');
+                downloadBtn.disabled = false;
+                downloadBtn.onclick = () => downloadXLSX(totalIndirectCost, alpha, results, totals);
+            });
+        });
+    </script>
+</body>
+</html>
